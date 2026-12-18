@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+
+# ---------- prerequisit - require rc file to be sourced ----------------------
+
+# define var - source file containing some shell functions
+lSOURCE_FILE_NAME=".zshrc"
+lSOURCE_FILE_PATH="${HOME}/${lSOURCE_FILE_NAME}"
+# check file to source exists and source it
+[ -f "${lSOURCE_FILE_PATH}" ] && source "${lSOURCE_FILE_PATH}" || { error "file to source ${lSOURCE_FILE_PATH} not found or missing"; exit 1; }
+
+# ---------- prerequisit - require this functions in rc file ------------------
+
+for fn in info error warn ok intent debug exists_file exists_folder; do
+  command -v "${fn}" >/dev/null || {
+    echo "missing function ${fn} in ${lSOURCE_FILE_PATH}" >&2
+    exit 1
+  }
+done
+
+
+# ---------- define hard-coded vars --------------------------
+lREMOTE_HOST="o1u"
+
+# ---------- define agent-input vars --------------------------
+
+# lPRJ_GIT_URL="github.com/abtransitionit"
+lPRJ_WKSPC="${HOME}/wkspc/git/doc/language/go/tutorial"
+lPRJ_FOLDER_PATH="${lPRJ_WKSPC}/manage-service"
+
+lSRC_FILENAME="manage-svc.go"
+lBIN_NAME="${lSRC_FILENAME%.go}-linux"
+lSRC_FULLPATH="${lPRJ_FOLDER_PATH}/${lSRC_FILENAME}"
+
+# ---------- define calculated vars --------------------------
+lDST_FULLPATH="/tmp/${lBIN_NAME}"
+lREMOTE_DST_PATH="/tmp/${lBIN_NAME}"
+
+# define var
+CFG_TARGET=(
+  GOWORK=off
+  CGO_ENABLED=0
+  GOOS=linux
+  GOARCH=amd64
+)
+
+# define var
+CFG_BINARY=(
+  -s
+  -w
+)
+
+# ---------- prerequisit - require files and folder to exists -----------------
+
+exists_folder "${lPRJ_WKSPC}"       || { error "missing folder: ${lPRJ_WKSPC}"; exit 1; }
+
+# ---------- define var UDEF - related to go project --------------------------
+
+intent "Task : check → build → scp"
+
+lWORK="checking code syntax"; intent "${lWORK} ..."
+debug "src file: ${lSRC_FULLPATH}"
+exists_folder "${lPRJ_FOLDER_PATH}" || { error "missing folder: ${lPRJ_FOLDER_PATH}"; exit 1; }
+exists_file   "${lSRC_FULLPATH}"    || { error "missing file: ${lSRC_FULLPATH}"; exit 1; }
+env "${CFG_TARGET[@]}"  go -C "${lPRJ_FOLDER_PATH}" vet ./... || { error "${lWORK} ... failed"; exit 1; }
+ok "${lWORK} ... done"
+
+lWORK="Building binary from source"; intent "${lWORK} ..."
+debug "dst file: ${lDST_FULLPATH}"
+env "${CFG_TARGET[@]}" go build -C "${lPRJ_FOLDER_PATH}" -ldflags="${CFG_BINARY[*]}" -o "${lDST_FULLPATH}" "${lSRC_FULLPATH}"
+ok "${lWORK} ... done"
+
+
+lWORK="Copying binary to ${lREMOTE_HOST}"; intent "${lWORK} ..."
+debug "remote dst: ${lREMOTE_HOST}:${lREMOTE_DST_PATH}"
+exists_file "${lDST_FULLPATH}" || { error "missing built binary: ${lDST_FULLPATH}"; exit 1; }
+scp -p "${lDST_FULLPATH}" "${lREMOTE_HOST}:${lREMOTE_DST_PATH}" || { error "${lWORK} ... failed"; exit 1; }
+ok "${lWORK} ... done"
+
+
+

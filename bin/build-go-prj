@@ -1,0 +1,144 @@
+# ---------- Usage ----------------------------------------------------------
+#
+# Purpose: Vet and Test or Build a go project
+#
+# Usage: <CLI> folder_project [folder_to_main [-- | cli_out_path] [params...] ]
+#   <CLI> folder_project
+#       vet + test
+#
+#   <CLI> folder_project folder_to_main --           [param1 param2 ...]
+#       vet + test + go run (from internal build)
+#
+#   <CLI> folder_project folder_to_main cli_out_path [param1 param2 ...]
+#       vet + test + build + run (from output CLI)
+#
+# Examples:
+#   # vet + test
+#   ~/wkspc/git/build go-tutorial
+#
+#   # vet + test + go run
+#   ~/wkspc/git/build go-tutorial cmd/tuto --        arg1 arg2 arg3
+#
+#   # vet + test + build + run
+#   ~/wkspc/git/build go-tutorial cmd/tuto /tmp/tuto arg1 arg2 arg3
+#
+# Notes:
+#  - The CLI can be launched from anywhere 
+
+
+# ---------- PREREQ - require rc file ----------------------------------------------------------
+
+# define var - source file containing some shell functions
+lSOURCE_FILE_NAME=".zshrc"
+lSOURCE_FILE_PATH="${HOME}/${lSOURCE_FILE_NAME}"
+# check file to source exists
+[ -f "${lSOURCE_FILE_PATH}" ] && source "${lSOURCE_FILE_PATH}" || { error "file to source ${lSOURCE_FILE_PATH} not found or missing"; exit 1; }
+
+# ---------- PREREQ - require functions in rc file ----------------------------------------------------------
+
+for fn in info error warn ok intent debug exists_file exists_folder; do
+  command -v "${fn}" >/dev/null || {
+    echo "missing function ${fn} in ${lHELPER_FILE}" >&2
+    exit 1
+  }
+done
+
+# ---------- define hard-coded vars ------------------------------------------
+
+lPRJ_WKSPC="${HOME}/wkspc/git"
+
+# ---------- define agent-defined vars ------------------------------------------
+
+lPRJ_FOLDER_NAME="${1}"         # related to lPRJ_WKSPC
+lPRJ_REL_FOLDER_MAIN="${2}"     # related to lPRJ_FOLDER_NAME
+lCLI_OUT_FULLPATH=${3}
+lGO_CLI_PARAMS="${@:4}"
+lPRJ_FOLDER_PATH="${lPRJ_WKSPC}/${lPRJ_FOLDER_NAME}"
+lPRJ_MAIN_PATH="${lPRJ_WKSPC}/${lPRJ_FOLDER_NAME}/${lPRJ_REL_FOLDER_MAIN}"
+
+
+# ---------- manage SHELL CLI arguments  ----------------------------------------------------------
+lUSAGE="$(basename "$0")  folder_project [folder_to_main [-- | cli_out_path] [params...] ]"
+
+
+case $# in
+    0)
+        lMSG="No args provided. Syntax: ${lUSAGE}"
+        warn ${lMSG}
+        exit 0
+        ;;
+    1)
+        lMSG="vet → test"
+        lTASK="check"
+        ;;
+    2)
+        lMSG="Invalid argument count. Syntax: ${lUSAGE}"
+        warn ${lMSG}
+        exit 0
+        ;;
+    *)  
+        # lPRJ_REL_FOLDER_MAIN="${3}"  
+        if [ "${3}" == "--" ]; then
+            lTASK="run"
+            lMSG="vet + test + run (internal Go build)"
+        else
+            lTASK="build"
+            lMSG="vet + test + build (output CLI)"
+        fi
+        ;;
+esac
+
+# ---------- AGENT INTENT for this script ----------------------------------------------------------
+
+intent "Task : $lMSG"
+
+
+# ---------- PRECHECK - required -----------------
+
+## ALL USE CASE
+exists_folder "${lPRJ_WKSPC}"       || exit 1
+exists_folder "${lPRJ_FOLDER_PATH}" ||  exit 1
+
+## SPECIFIC USE CASE
+case "${lTASK}" in
+    run)
+        exists_folder "${lPRJ_MAIN_PATH}" || exit 1
+        ;;
+    build)
+        exists_folder "${lPRJ_MAIN_PATH}" || exit 1
+        exists_folder "$(dirname ${lCLI_OUT_FULLPATH})" || exit 1
+
+        ;;
+esac
+
+
+# ---------- COMMON TASK  ----------------------------------------------------------
+lWORK="checking code syntax"; intent "${lWORK} ..."
+debug "prj folder: ${lPRJ_FOLDER_PATH}"
+go -C "${lPRJ_FOLDER_PATH}" vet ./...        || { error "${lWORK} ... failed"; exit 1; }
+ok "${lWORK} ... done"
+
+
+lWORK="launching test"; intent "${lWORK} ..."
+go -C "${lPRJ_FOLDER_PATH}" test ./...        || { error "${lWORK} ... failed"; exit 1; }
+ok "${lWORK} ... done"
+
+# ---------- SPECIFIC TASK - RUN ----------------------------------------------
+[[ "${lTASK}" == "run" ]] && {
+  lWORK="running code from internal build"; intent "${lWORK} ..."
+  go -C "${lPRJ_FOLDER_PATH}" run "./${lPRJ_REL_FOLDER_MAIN}" "${lGO_CLI_PARAMS}" }  
+  ok "${lWORK} ... done"
+  exit 0
+}
+
+# ---------- SPECIFIC TASK - BUILD --------------------------------------------
+[[ "${lTASK}" == "build" ]] && {
+  lWORK="building binaries"; intent "${lWORK} ..."
+  debug "src code: ${lPRJ_MAIN_PATH}"
+  debug "output binary: ${lCLI_OUT_FULLPATH}"
+  go build -C "${lPRJ_FOLDER_PATH}" -a -o "${lCLI_OUT_FULLPATH}" "./${lPRJ_REL_FOLDER_MAIN}" || { error "building binary failed"; exit 1; }  
+  ok "building binaries ... done"
+  exit 0
+}
+
+
