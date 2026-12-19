@@ -1,0 +1,16 @@
+# Requirement
+- `vet`
+  - check syntax of the code of a go module only
+  - always
+  - trigger an error on `vet` failure
+- `test`
+  - do `vet` +
+  - do all test of all packages of the go module
+- `build`
+  - do `vet` +
+  - build the binary for the provided folder of the project
+    - trigger an error if path is wrong
+    - trigger an error on `build` failure
+  -  ... that mus contain a main entry point
+- `buildt` 
+  - do `vet` + `test` + `build`
