@@ -25,8 +25,8 @@ lHOST_O1U="o1u"
 lSRC_DEFAULT="${HOME}/wkspc/git/go-rms/cmd/rms-deep/mng-svc.go"
 
 # ---------- define agent-input vars --------------------------
-lREMOTE_HOST="${2:-${lHOST_O1U}}"     # defaulted
 lSRC_FULLPATH="${1:-${lSRC_DEFAULT}}" # defaulted 
+lREMOTE_HOST="${2:-${lHOST_O1U}}"     # defaulted
 
 lPRJ_WKSPC="$(cd "$(dirname "${lSRC_FULLPATH}")/.." && pwd)"
 lPRJ_FOLDER_PATH="$(cd "$(dirname "${lSRC_FULLPATH}")" && pwd)"
